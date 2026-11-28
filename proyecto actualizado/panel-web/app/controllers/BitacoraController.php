@@ -1,3 +1,4 @@
+
 <?php
 
 require_once __DIR__ . '/../models/BitacoraRecogida.php';
@@ -10,12 +11,13 @@ class BitacoraController
     {
         $this->bitacora = new BitacoraRecogida();
     }
-    
+
     public function index(): void
     {
-        $registros = $this->bitacora->historialDetallado();
+        requerirLogin();
+
+        $registros = $this->bitacora->historial(200);
 
         require __DIR__ . '/../views/bitacora/historial.php';
     }
 }
-?>
