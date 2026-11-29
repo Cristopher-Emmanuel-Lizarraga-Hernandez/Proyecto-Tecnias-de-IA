@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 
@@ -26,39 +25,9 @@
     <link rel="stylesheet"
           href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css">
 
+    <link rel="stylesheet" href="estilos.css">
+
     <style>
-
-        body {
-            background-color: #f4f6f9;
-            font-family: system-ui, sans-serif;
-        }
-
-        .nav {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 20px;
-            background: #0d6efd;
-            color: white;
-            padding: 16px 24px;
-        }
-
-        .nav a {
-            text-decoration: none;
-            color: white;
-        }
-
-        .nav a:hover {
-            opacity: .8;
-        }
-
-        .nav button {
-            background: transparent;
-            color: white;
-            border: 1px solid white;
-            border-radius: 4px;
-            padding: 4px 10px;
-        }
 
         .tarjeta {
             background: white;
@@ -111,10 +80,6 @@
 
         .subtitulo {
             color: #6c757d;
-        }
-
-        .dt-buttons {
-            margin-bottom: 15px;
         }
 
     </style>
@@ -559,37 +524,38 @@ $(document).ready(function () {
 
         pageLength: 10,
 
-        dom: 'Bfrtip',
+        dom: '<"controles-tabla"Bf>rtip',
 
-        buttons: [
+        buttons: {
+            dom: { button: { className: 'btn btn-sm' } },
+            buttons: [
+                {
+                    extend: 'excelHtml5',
+                    text: '<i class="fa-solid fa-file-excel"></i> Excel',
+                    className: 'btn-outline-success',
+                    title: 'Historial de notificaciones'
+                },
 
-            {
-                extend: 'excelHtml5',
-                text: '<i class="fa-solid fa-file-excel"></i> Excel',
-                className: 'btn btn-outline-success btn-sm',
-                title: 'Historial de notificaciones'
-            },
+                {
+                    extend: 'pdfHtml5',
+                    text: '<i class="fa-solid fa-file-pdf"></i> PDF',
+                    className: 'btn-outline-danger',
+                    title: 'Historial de notificaciones',
+                    orientation: 'landscape',
+                    pageSize: 'A3',
+                    customize: function (doc) {
+                        doc.defaultStyle.fontSize = 8;
+                    }
+                },
 
-            {
-                extend: 'pdfHtml5',
-                text: '<i class="fa-solid fa-file-pdf"></i> PDF',
-                className: 'btn btn-outline-danger btn-sm',
-                title: 'Historial de notificaciones',
-                orientation: 'landscape',
-                pageSize: 'A3',
-                customize: function (doc) {
-                    doc.defaultStyle.fontSize = 8;
+                {
+                    extend: 'print',
+                    text: '<i class="fa-solid fa-print"></i> Imprimir',
+                    className: 'btn-outline-secondary',
+                    title: 'Historial de notificaciones'
                 }
-            },
-
-            {
-                extend: 'print',
-                text: '<i class="fa-solid fa-print"></i> Imprimir',
-                className: 'btn btn-outline-secondary btn-sm',
-                title: 'Historial de notificaciones'
-            }
-
-        ]
+            ]
+        }
 
     });
 

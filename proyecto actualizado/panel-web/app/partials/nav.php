@@ -1,61 +1,37 @@
+<?php
+$usuarioNav = usuarioActual();
+$enlacesNav = [
+    'dashboard' => 'Dashboard',
+    'tutor' => 'Tutores',
+    'bitacora' => 'Bitácora',
+];
 
-<?php $usuarioNav = usuarioActual(); ?>
+if (($usuarioNav['rol'] ?? '') === 'admin') {
+    $enlacesNav += [
+        'profesor' => 'Profesores',
+        'aula' => 'Aulas',
+        'notificacion' => 'Notificaciones',
+    ];
+}
 
-<nav class="nav">
+$seccionNav = $_GET['controller'] ?? 'dashboard';
+?>
 
-    <strong>Pase Inteligente Escolar</strong>
+<nav class="nav" aria-label="Menú principal">
+    <strong class="nav-marca">Pase Inteligente Escolar</strong>
 
-    <a href="index.php?controller=dashboard&action=index">
-        Dashboard
-    </a>
-
-    <a href="index.php?controller=tutor&action=index">
-        Tutores
-    </a>
-
-    <a href="index.php?controller=bitacora&action=index">
-        Bitácora
-    </a>
-
-    <?php if (($usuarioNav['rol'] ?? '') === 'admin'): ?>
-
-        <a href="index.php?controller=profesor&action=index">
-            Profesores
+    <?php foreach ($enlacesNav as $rutaNav => $etiquetaNav): ?>
+        <a href="index.php?controller=<?= h($rutaNav) ?>&amp;action=index"
+           <?= $seccionNav === $rutaNav ? 'aria-current="page"' : '' ?>>
+            <?= h($etiquetaNav) ?>
         </a>
-
-        <a href="index.php?controller=aula&action=index">
-            Aulas
-        </a>
-
-        <a href="index.php?controller=notificacion&action=index">
-            Notificaciones
-        </a>
-
-    <?php endif; ?>
-
+    <?php endforeach; ?>
 
     <?php if ($usuarioNav): ?>
-
-        <form method="post"
-              action="index.php?controller=auth&action=logout"
-              style="display:inline; margin-left:auto;">
-
+        <form class="nav-sesion" method="post" action="index.php?controller=auth&amp;action=logout">
             <?= csrfCampo() ?>
-
-            <span>
-
-                <?= h($usuarioNav['nombre']) ?>
-
-                (<?= h($usuarioNav['rol']) ?>)
-
-            </span>
-
-            <button type="submit">
-                Salir
-            </button>
-
+            <span><?= h($usuarioNav['nombre']) ?> (<?= h($usuarioNav['rol']) ?>)</span>
+            <button type="submit">Salir</button>
         </form>
-
     <?php endif; ?>
-
 </nav>

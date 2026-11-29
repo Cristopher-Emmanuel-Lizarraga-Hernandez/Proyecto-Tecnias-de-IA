@@ -2,34 +2,23 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Pase Inteligente Escolar — Bitácora</title>
-    <link rel="stylesheet" href="../public/estilos.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bitácora | Pase Inteligente Escolar</title>
+    <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
 <?php require __DIR__ . '/../../partials/nav.php'; ?>
 
-<main class="contenedor">
-    <h1>Bitácora de recogidas</h1>
+<main class="contenedor contenedor-amplio">
+    <h1>Bitácora de eventos</h1>
+    <p>Los avisos de llegada requieren que el personal compruebe la identidad y la autorización de recogida de forma presencial.</p>
+    <p>Se muestran hasta 200 eventos recientes.</p>
 
-    <table class="tabla">
-        <thead>
-            <tr><th>Fecha y hora</th><th>Tutor</th><th>Alumno</th><th>Confianza</th><th>Estado</th></tr>
-        </thead>
-        <tbody>
-        <?php foreach ($registros as $r): ?>
-            <tr class="<?= $r['autorizado'] ? 'fila-ok' : 'fila-alerta' ?>">
-                <td><?= htmlspecialchars($r['fecha_hora']) ?></td>
-                <td><?= htmlspecialchars($r['tutor'] ?? '—') ?></td>
-                <td><?= htmlspecialchars($r['alumno'] ?? '—') ?></td>
-                <td><?= htmlspecialchars((string) $r['confianza']) ?></td>
-                <td><?= $r['autorizado'] ? 'Autorizado' : 'NO autorizado' ?></td>
-            </tr>
-        <?php endforeach; ?>
-        <?php if (empty($registros)): ?>
-            <tr><td colspan="5">Aún no hay registros. Corre main.py --verificar para generar datos.</td></tr>
-        <?php endif; ?>
-        </tbody>
-    </table>
+    <?php if ($registros): ?>
+        <?php require __DIR__ . '/../../partials/tabla-bitacora.php'; ?>
+    <?php else: ?>
+        <p class="alerta">Aún no hay eventos registrados.</p>
+    <?php endif; ?>
 </main>
 </body>
 </html>
