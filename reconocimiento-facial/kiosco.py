@@ -11,6 +11,7 @@ import argparse
 import json
 import math
 import os
+import subprocess
 import time
 import re
 import unicodedata
@@ -94,7 +95,54 @@ def cargar_modelo():
 # ENVIAR NOTIFICACION DE PRUEBA
 # ==========================================
 
-def avisar_prueba(etiqueta, carpeta, correo_prueba):
+def cargar_emisor_smtp():
+    usuario = os.getenv("SMTP_USER", "").strip()
+    clave = "".join(os.getenv("SMTP_PASSWORD", "").split())
+
+    if not (usuario and clave):
+        datos_locales = os.getenv("LOCALAPPDATA")
+        if os.name != "nt" or not datos_locales:
+            return ""
+
+        ruta = Path(datos_locales) / "PaseInteligenteEscolar" / "smtp.xml"
+        if not ruta.is_file():
+            return ""
+
+        comando = """
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$ruta = Join-Path $env:LOCALAPPDATA 'PaseInteligenteEscolar/smtp.xml'
+$credencial = Import-Clixml -LiteralPath $ruta
+@{
+    usuario = $credencial.UserName
+    clave = $credencial.GetNetworkCredential().Password
+} | ConvertTo-Json -Compress
+"""
+        try:
+            resultado = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", comando],
+                capture_output=True,
+                encoding="utf-8",
+                check=True,
+                timeout=10,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            credencial = json.loads(resultado.stdout)
+            usuario = credencial["usuario"].strip()
+            clave = "".join(credencial["clave"].split())
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError):
+            print("No se pudo cargar smtp.xml. Revisa que se guardo con este usuario de Windows.")
+            return ""
+
+    if not (usuario and clave):
+        return ""
+
+    os.environ["SMTP_USER"] = usuario
+    os.environ["SMTP_PASSWORD"] = clave
+    return usuario
+
+
+def avisar_prueba(etiqueta, carpeta, correo_prueba, profesor_desde_panel=False):
 
     try:
 
@@ -110,7 +158,8 @@ def avisar_prueba(etiqueta, carpeta, correo_prueba):
 
         aviso, error = db.crear_aviso_controlado(
             tutor["id"],
-            correo_prueba=correo_prueba
+            correo_prueba=correo_prueba,
+            profesor_desde_panel=profesor_desde_panel
         )
 
         if not aviso:
@@ -527,6 +576,60 @@ def dibujar_interfaz(frame, cajas, estado):
 # EJECUTAR KIOSCO
 # ==========================================
 
+def elegir_camara(indice):
+    if indice is not None:
+        return indice
+
+    print("Buscando camaras disponibles...", flush=True)
+    disponibles = {}
+
+    # OpenCV usa indices para las camaras en Windows.
+    for candidato in range(6):
+        camara = None
+        try:
+            camara = cv2.VideoCapture(candidato, cv2.CAP_MSMF)
+            if camara.isOpened():
+                ok, imagen = camara.read()
+                if ok and imagen is not None and imagen.size:
+                    alto, ancho = imagen.shape[:2]
+                    disponibles[candidato] = (ancho, alto)
+        except cv2.error:
+            continue
+        finally:
+            if camara is not None:
+                camara.release()
+
+    if not disponibles:
+        raise RuntimeError(
+            "No se encontro una camara utilizable en los indices del 0 al 5."
+        )
+
+    if len(disponibles) == 1:
+        indice = next(iter(disponibles))
+        print(f"Camara seleccionada automaticamente: {indice}.")
+        return indice
+
+    print("Camaras disponibles:")
+    for candidato, (ancho, alto) in disponibles.items():
+        print(f"  {candidato}: {ancho} x {alto}")
+
+    while True:
+        try:
+            respuesta = input("Escribe el numero de la camara que quieres usar: ").strip()
+        except EOFError as error:
+            raise RuntimeError("Indica un indice al iniciar con --camara.") from error
+
+        try:
+            indice = int(respuesta)
+        except ValueError:
+            print("Escribe uno de los numeros de la lista.")
+            continue
+
+        if indice in disponibles:
+            return indice
+        print("Escribe uno de los numeros de la lista.")
+
+
 def ejecutar(args):
 
     # Limitar recursos de OpenCV
@@ -553,41 +656,34 @@ def ejecutar(args):
 
     # Configuracion SMTP
 
-    correo_prueba = os.getenv(
-        "SMTP_USER", ""
-    ).strip()
+    envio_explicito = getattr(args, "enviar_aviso", False)
+    solo_escanear = getattr(args, "solo_escanear", False)
+    profesor_desde_panel = not (args.enviar_prueba or solo_escanear)
+    enviar_aviso = args.enviar_prueba or profesor_desde_panel
+    correo_prueba = ""
 
-    if args.enviar_prueba:
+    if enviar_aviso:
+        correo_prueba = cargar_emisor_smtp()
+        if not correo_prueba:
+            if args.enviar_prueba or envio_explicito:
+                raise RuntimeError("No hay credencial SMTP del emisor configurada.")
+            print("Sin credencial SMTP. El kiosco abrira para escanear sin enviar correo.")
+            enviar_aviso = False
 
-        if not correo_prueba or not os.getenv(
-            "SMTP_PASSWORD"
-        ):
-
-            raise RuntimeError(
-                "Configura SMTP_USER y SMTP_PASSWORD."
-            )
-
-        if not os.getenv(
-            "SMTP_TEST_RECIPIENTS", ""
-        ).strip():
-
-            raise RuntimeError(
-                "Configura SMTP_TEST_RECIPIENTS."
-            )
+        if args.enviar_prueba and not os.getenv("SMTP_TEST_RECIPIENTS", "").strip():
+            raise RuntimeError("Configura SMTP_TEST_RECIPIENTS.")
 
     # Abrir camara
 
-    cap = cv2.VideoCapture(
-        args.camara,
-        cv2.CAP_MSMF
-    )
+    indice_camara = elegir_camara(args.camara)
+    cap = cv2.VideoCapture(indice_camara, cv2.CAP_MSMF)
 
     if not cap.isOpened():
 
         cap.release()
 
         raise RuntimeError(
-            "No se pudo abrir la camara."
+            f"No se pudo abrir la camara {indice_camara}."
         )
 
     # Crear ventana
@@ -630,7 +726,7 @@ def ejecutar(args):
     print("========================================")
     print("Camara iniciada correctamente.")
 
-    if args.enviar_prueba:
+    if enviar_aviso:
         print("Modo de notificaciones experimentales.")
     else:
         print("Modo de prueba sin envio de correo.")
@@ -822,7 +918,7 @@ def ejecutar(args):
 
                                         bloqueado = True
 
-                                        if args.enviar_prueba:
+                                        if enviar_aviso:
 
                                             estado = (
                                                 "Procesando aviso de prueba..."
@@ -840,7 +936,8 @@ def ejecutar(args):
 
                                                 carpeta,
 
-                                                correo_prueba
+                                                correo_prueba,
+                                                profesor_desde_panel
 
                                             )
 
@@ -946,23 +1043,39 @@ if __name__ == "__main__":
     p.add_argument(
         "--camara",
         type=int,
-        default=0
+        help="Indice de camara. Si se omite, busca las disponibles."
     )
 
     p.add_argument(
         "--umbral",
         type=float,
-        default=50,
+        default=60,
         help="Distancia LBPH experimental, no porcentaje"
     )
 
-    p.add_argument(
+    modo_envio = p.add_mutually_exclusive_group()
+    modo_envio.add_argument(
         "--enviar-prueba",
         action="store_true",
         help="Solo datos ficticios y destinatarios autorizados"
     )
 
+    modo_envio.add_argument(
+        "--enviar-aviso",
+        action="store_true",
+        help="Enviar el aviso experimental al profesor activo asignado en el panel"
+    )
+
+    modo_envio.add_argument(
+        "--solo-escanear",
+        action="store_true",
+        help="Probar la camara y el reconocimiento sin enviar correo"
+    )
+
     args = p.parse_args()
+
+    if args.camara is not None and args.camara < 0:
+        p.error("El indice de camara debe ser cero o mayor.")
 
     if (
         not math.isfinite(args.umbral)
